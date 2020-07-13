@@ -1,7 +1,0 @@
-# useEffectSSR
-
--
-
-## getInitalState
-
--
