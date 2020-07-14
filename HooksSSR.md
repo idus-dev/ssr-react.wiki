@@ -1,13 +1,22 @@
 # HooksSSR
 
-- 첫 페이지 로드 시 ssr이 적용된 라우트라면,
-- 렌더링 전에 해당 페이지에서 필요한 데이터를 서버에서 미리 가져옴. (initialState & initialData)
-- `hydration` 후, 클라이언트단 컴포넌트는 초기 스테이트 데이터를 요청 하는데, 이미 서버에서 해당 데이터를 가져 왔기때문에, 컴포넌트 마운트시 중복으로 요청됨.
-- 서버에서 렌더링이 됬는지, 확인 할 글로벌 스테이트(ssr reducer)를 활용해서, 서버렌더링이 된 페이지면, 마운트시 발생하는 요청을 막음.
+- [리액트 라우터 서버렌더링 가이드 공식문서](https://reactrouter.com/web/guides/server-rendering)
+
+## global `ssr` state
+
+> 리덕스로 관리하는 글로벌 스테이트 \
+> `src/client/store/reducers/ssr.js`
+
+- 클라이언트 라우팅과 서버 라우팅을 구분하는 플래그
+- 서버 렌더링시, 서버에선 해당 상태를 `true` 로 내려 줌. 앱이 활성화 된 시점엔 `false`
+- `useEffectSSR()` 커스텀 훅 에서 `useEffect()` 실행 전에 플래그 체크 후 `false`로 변경 하는 `HYDRATED` 액션을 디스패치 함.
+
+별도 글로벌 스테이트로 뺀 이유는 컴포넌트 마운트시, `useEffect`에서 발생하는 중복 요청을 막기위함. (이미 필요한 데이터를 서버에서 받아왔음)
 
 ## useEffectSSR(fn, []): 커스텀 훅
 
-> 컴포넌트 마운트시, 서버에서 내려온 데이터 가있는지 확인하고, 마운트시 발생하는 데이터 요청을 막는 용도
+> 컴포넌트 마운트시, 서버에서 내려온 데이터 가있는지 확인하고, 마운트시 발생하는 데이터 요청을 막는 용도 \
+> `src/client/hooks/useEffectSSR.js`
 
 - `useEffect` 훅 과 동일하게 사용하면 된다.
 - 리덕스 스토어에서, `ssr` 상태를 확인하고 (서버렌더 시 `true`), useEffect 내부에 선언된 함수는 ssr 상태에 따라 실행됩니다.
@@ -42,17 +51,52 @@ useEffectSSR(() => {
 
 ## getInitalState(staticContext, key)
 
-> 서버렌더시, 초기 데이터는 window객체에 추가되어 내려온다. \
-> 해당 데이터를 컴포넌트 마운트 전에 컴포넌트 초기데이터를 넣어주는 용도의 함수.
+> ssr 라우트 설정에서 `initialData`를 요청할때 사용한다. (`initialState`는 스토어에서 처리 함) \
+> 컴포넌트의 이니셜 스테이트 데이터를 만들어주는 함수\
+> `src/client/hooks/useEffectSSR.js`
 
-### staticContext
-
-- `react-router` 에서 서버렌더시 사용되는 컴포넌트이며, `<StaticRouter/>` 의 `context` prop 이다
-- ssr이 적용된 라우트로 접근시, `<StaticRouter/>`에서 해당 페이지에 필요한 데이터를 `context` prop 으로 넘겨, 클라이언트가 로드 됬을때 `react-router`의 `staticContext` prop으로 데이터를 컴포넌트에서 받을수있다.
-- 클라이언트 라우팅으로 해당 컴포넌트가 마운트 되면, `context`는 빈값이며, `default prop`으로 초기 데이터를 세팅한다.
+- 컴포넌트의 이니셜 스테이트를 만들어주는 함수
+- 서버에서 렌더 중일땐, `staticContext`를 사용해서,
+- 클라이언트에서 hydration을 할땐, 컴포넌트의 스테이트를 `window.__INITIAL_DATA__` 또는 `window.__INITIAL_STATE__` 에서 가져와 초기화 함.
 
 ``` js
 const [localData, setLocalData] = useState(
     getInitalState(staticContext, 'key')
 );
 ```
+
+### staticContext
+
+> `react-router` 에서 서버렌더시 사용하는 컴포넌트이며, `<StaticRouter/>` 의 `context` prop 이다 \
+> 자세한 내용은 [공식문서](https://reactrouter.com/web/api/StaticRouter) 확인.
+
+로컬 컴포넌트 데이터 요청을 ssr로 할때, 라우트설정의 `initialData`의 반환된 데이터다.
+
+> 라우트 설정
+
+``` js
+{
+    path: '/todos/:id',
+    exact: true,
+    component: Page,
+    initialData: {
+        key1: id => {
+            return api.todos.detail(id);
+        },
+        key2: () => api.todos.list(),
+    }
+}
+```
+
+> staticContext
+
+``` js
+staticContext: {
+    key1: {...},
+    key2: {...}
+}
+```
+
+### key
+
+staticContext 에서 가저올 데이터의 키
