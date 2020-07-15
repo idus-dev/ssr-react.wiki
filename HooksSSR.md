@@ -1,5 +1,3 @@
-# HooksSSR
-
 - [리액트 라우터 서버렌더링 가이드 공식문서](https://reactrouter.com/web/guides/server-rendering)
 
 ## global `ssr` state
